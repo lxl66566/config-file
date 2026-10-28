@@ -322,6 +322,9 @@ impl Sink {
     /// [`Error::FileExists`] when `false`. If this returns an error the
     /// temporary file is removed, leaving the original target untouched.
     #[allow(unused)]
+    // Without the `atomic` feature only the Plain arm remains, which always
+    // returns Ok.
+    #[cfg_attr(not(feature = "atomic"), allow(clippy::unnecessary_wraps))]
     fn finalize(self, path: &Path, overwrite: bool) -> Result<()> {
         match self {
             Self::Plain(_) => Ok(()),
