@@ -2,7 +2,12 @@
 //! `from_reader` based deserializers.
 //!
 //! Run with:
-//! `cargo run --release --example bench_bufreader --features json,yaml,ron,xml`
+//! `cargo run --release --example bench_bufreader --features json,yaml,ron`
+
+// benches are feature-gated; don't warn when a format is disabled
+#![allow(unused)]
+// bench data generation does not care about float precision
+#![allow(clippy::cast_precision_loss)]
 
 use std::{fs::File, hint::black_box, io::BufReader, time::Instant};
 
