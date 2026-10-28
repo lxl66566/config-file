@@ -15,19 +15,21 @@ impl ConfigFormat {
     /// Get the [`ConfigFormat`] from a file extension
     #[must_use]
     pub fn from_extension(extension: &str) -> Option<Self> {
-        match extension.to_lowercase().as_str() {
+        match extension {
             #[cfg(feature = "json")]
-            "json" => Some(Self::Json),
+            e if e.eq_ignore_ascii_case("json") => Some(Self::Json),
             #[cfg(feature = "json5")]
-            "json5" => Some(Self::Json5),
+            e if e.eq_ignore_ascii_case("json5") => Some(Self::Json5),
             #[cfg(feature = "toml")]
-            "toml" => Some(Self::Toml),
+            e if e.eq_ignore_ascii_case("toml") => Some(Self::Toml),
             #[cfg(feature = "xml")]
-            "xml" => Some(Self::Xml),
+            e if e.eq_ignore_ascii_case("xml") => Some(Self::Xml),
             #[cfg(feature = "yaml")]
-            "yaml" | "yml" => Some(Self::Yaml),
+            e if e.eq_ignore_ascii_case("yaml") || e.eq_ignore_ascii_case("yml") => {
+                Some(Self::Yaml)
+            },
             #[cfg(feature = "ron")]
-            "ron" => Some(Self::Ron),
+            e if e.eq_ignore_ascii_case("ron") => Some(Self::Ron),
             _ => None,
         }
     }
