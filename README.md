@@ -24,7 +24,7 @@ Here's an example of how to use it with json and yaml format:
 
 ```toml
 [dependencies]
-config-file2 = { version = "0.7", features = ["json", "yaml"] }
+config-file2 = { version = "0.8", features = ["json", "yaml"] }
 ```
 
 ## Examples
@@ -115,3 +115,7 @@ fn save_opts(&self) -> StoreBuilder<'_, Self>;
 names, e.g. for CLI arguments) and exposes the canonical `extension()`.
 
 ## License
+
+This crate was originally forked from [`config-file`](https://github.com/Keruspe/config-file) by Keruspe, which is licensed under BSD-2-Clause (without a LICENSE file).
+
+The code has been completely rewritten since the fork, and this crate is published under MIT OR Apache-2.0.

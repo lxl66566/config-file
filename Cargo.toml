@@ -1,13 +1,13 @@
 [package]
 name        = "config-file2"
-version     = "0.7.0"
+version     = "0.8.0"
 edition     = "2024"
 description = "Extremely easy to read and write configuration file"
 repository  = "https://github.com/lxl66566/config-file"
 license     = "MIT OR Apache-2.0"
 keywords    = ["config", "configuration"]
 categories  = ["config"]
-exclude     = [".github", ".vscode"]
+include     = ["LICENSE-*", "src/", "testdata/", "tests/"]
 
 [lib]
 name = "config_file2"
