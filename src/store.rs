@@ -1,7 +1,7 @@
 use std::{
     fmt::{self, Debug},
     fs::{File, OpenOptions},
-    io::Write,
+    io::{BufWriter, Write},
     path::{Path, PathBuf},
 };
 
@@ -219,7 +219,7 @@ fn store_impl<S: Serialize>(
                 serde_json::to_writer(&mut sink, value)
             }
             .map_err(Error::Json)?;
-            sink.finalize(path, overwrite)
+            finalize_sink(sink, path, overwrite)
         },
         #[cfg(feature = "json5")]
         ConfigFormat::Json5 => {
@@ -230,7 +230,7 @@ fn store_impl<S: Serialize>(
                 simd_json5::typed::to_string(value)
             }?;
             sink.write_all(serialized.as_bytes())?;
-            sink.finalize(path, overwrite)
+            finalize_sink(sink, path, overwrite)
         },
         #[cfg(feature = "toml")]
         ConfigFormat::Toml => {
@@ -242,7 +242,7 @@ fn store_impl<S: Serialize>(
                     .map_err(TomlError::SerializationError)?
                     .as_bytes(),
             )?;
-            sink.finalize(path, overwrite)
+            finalize_sink(sink, path, overwrite)
         },
         #[cfg(feature = "xml")]
         ConfigFormat::Xml => {
@@ -252,13 +252,13 @@ fn store_impl<S: Serialize>(
                     .map_err(XmlError::SerializationError)?
                     .as_bytes(),
             )?;
-            sink.finalize(path, overwrite)
+            finalize_sink(sink, path, overwrite)
         },
         #[cfg(feature = "yaml")]
         ConfigFormat::Yaml => {
             let mut sink = open_sink(path, overwrite)?;
             yaml_serde::to_writer(&mut sink, value).map_err(Error::Yaml)?;
-            sink.finalize(path, overwrite)
+            finalize_sink(sink, path, overwrite)
         },
         #[cfg(feature = "ron")]
         ConfigFormat::Ron => {
@@ -269,7 +269,7 @@ fn store_impl<S: Serialize>(
                 ron_crate::ser::to_string(value)
             }?;
             sink.write_all(serialized.as_bytes())?;
-            sink.finalize(path, overwrite)
+            finalize_sink(sink, path, overwrite)
         },
         #[allow(unreachable_patterns)]
         _ => Err(Error::UnsupportedFormat),
@@ -338,7 +338,11 @@ impl Sink {
     }
 }
 
-/// Open a [`Sink`] for writing `path`.
+/// Open a buffered [`Sink`] for writing `path`.
+///
+/// The sink is wrapped in a [`BufWriter`] because serializer output arrives in
+/// many small chunks; writing them straight to the file is syscall-bound
+/// (measured ~350x slower for a 4MB pretty JSON).
 ///
 /// When the `atomic` feature is enabled the sink is a temporary file created in
 /// the same directory as `path` (so the final rename stays on one filesystem),
@@ -346,7 +350,7 @@ impl Sink {
 /// opened directly with truncate or create-new semantics depending on
 /// `overwrite`.
 #[allow(unused)]
-fn open_sink(path: &Path, overwrite: bool) -> Result<Sink> {
+fn open_sink(path: &Path, overwrite: bool) -> Result<BufWriter<Sink>> {
     #[cfg(feature = "atomic")]
     {
         let parent = path.parent().filter(|p| !p.as_os_str().is_empty());
@@ -354,12 +358,29 @@ fn open_sink(path: &Path, overwrite: bool) -> Result<Sink> {
             std::fs::create_dir_all(p)?;
         }
         let dir = parent.unwrap_or_else(|| Path::new("."));
-        Ok(Sink::Temp(tempfile::NamedTempFile::new_in(dir)?))
+        Ok(BufWriter::new(Sink::Temp(tempfile::NamedTempFile::new_in(
+            dir,
+        )?)))
     }
     #[cfg(not(feature = "atomic"))]
     {
         let file = if overwrite { open_write_file(path)? } else { open_create_new_file(path)? };
-        Ok(Sink::Plain(file))
+        Ok(BufWriter::new(Sink::Plain(file)))
+    }
+}
+
+/// Flush a sink opened by [`open_sink`] and commit it.
+///
+/// The buffered data is flushed into the underlying sink before
+/// [`Sink::finalize`] commits it; a failed flush reports [`Error::FileAccess`]
+/// and drops any temporary file, leaving the original target untouched.
+#[allow(unused)]
+fn finalize_sink(sink: BufWriter<Sink>, path: &Path, overwrite: bool) -> Result<()> {
+    let mut sink = sink;
+    sink.flush()?;
+    match sink.into_inner() {
+        Ok(sink) => sink.finalize(path, overwrite),
+        Err(e) => Err(Error::FileAccess(e.into_error())),
     }
 }
 
