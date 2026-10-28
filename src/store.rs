@@ -154,13 +154,21 @@ pub trait Storable: Serialize + Sized {
     }
 }
 
+/// Create `path`'s parent directory if it is missing. An empty parent (a bare
+/// file name) is skipped.
+#[allow(unused)]
+fn create_parent_dir(path: &Path) -> std::io::Result<()> {
+    if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
+        std::fs::create_dir_all(parent)?;
+    }
+    Ok(())
+}
+
 /// Open a file for writing, truncating it if it already exists. Parent
 /// directories are created automatically.
 #[allow(unused)]
 fn open_write_file(path: &Path) -> Result<File> {
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
+    create_parent_dir(path)?;
     OpenOptions::new()
         .write(true)
         .create(true)
@@ -174,9 +182,7 @@ fn open_write_file(path: &Path) -> Result<File> {
 /// automatically.
 #[allow(unused)]
 fn open_create_new_file(path: &Path) -> Result<File> {
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
+    create_parent_dir(path)?;
     OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -360,11 +366,11 @@ impl Sink {
 fn open_sink(path: &Path, overwrite: bool) -> Result<BufWriter<Sink>> {
     #[cfg(feature = "atomic")]
     {
-        let parent = path.parent().filter(|p| !p.as_os_str().is_empty());
-        if let Some(p) = parent {
-            std::fs::create_dir_all(p)?;
-        }
-        let dir = parent.unwrap_or_else(|| Path::new("."));
+        create_parent_dir(path)?;
+        let dir = path
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or_else(|| Path::new("."));
         Ok(BufWriter::new(Sink::Temp(tempfile::NamedTempFile::new_in(
             dir,
         )?)))
