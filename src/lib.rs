@@ -15,8 +15,6 @@ use std::{
 };
 
 use error::Error;
-#[cfg(feature = "json5")]
-use error::Json5Error;
 pub use error::Result;
 #[cfg(feature = "xml")]
 use error::XmlError;
@@ -155,9 +153,8 @@ impl<C: DeserializeOwned> LoadConfigFile for C {
                 .transpose()?),
             #[cfg(feature = "json5")]
             ConfigFormat::Json5 => Ok(not_found_to_none!(std::fs::read_to_string(path))?
-                .map(|x| json_five::from_str(x.as_str()))
-                .transpose()
-                .map_err(Json5Error::DeserializationError)?),
+                .map(|x| simd_json5::typed::from_str(x.as_str()))
+                .transpose()?),
             #[cfg(feature = "toml")]
             ConfigFormat::Toml => Ok(not_found_to_none!(std::fs::read_to_string(path))?
                 .map(|x| toml::from_str(x.as_str()))
@@ -365,7 +362,7 @@ fn open_create_new_file(path: &Path) -> Result<File> {
 /// Serialize `value` to `path` in the given `config_type`.
 ///
 /// `pretty` selects pretty-printing where the format supports it
-/// (json/toml/ron); other formats ignore it. When `overwrite` is `true`, an
+/// (json/json5/toml/ron); other formats ignore it. When `overwrite` is `true`, an
 /// existing file is replaced; when `false`, [`Error::FileExists`] is returned
 /// if it already exists.
 ///
@@ -396,11 +393,12 @@ fn store_impl<S: Serialize>(
         #[cfg(feature = "json5")]
         ConfigFormat::Json5 => {
             let mut sink = open_sink(path, overwrite)?;
-            sink.write_all(
-                json_five::to_string(value)
-                    .map_err(Json5Error::SerializationError)?
-                    .as_bytes(),
-            )?;
+            let serialized = if pretty {
+                simd_json5::typed::to_string_pretty(value)
+            } else {
+                simd_json5::typed::to_string(value)
+            }?;
+            sink.write_all(serialized.as_bytes())?;
             sink.finalize(path, overwrite)
         },
         #[cfg(feature = "toml")]
@@ -575,7 +573,7 @@ impl<'a, T: Sized + Serialize> StoreBuilder<'a, T> {
     }
 
     /// Toggle pretty-printing. Default: `true`. Formats without a pretty
-    /// variant (xml/yaml/json5) ignore this.
+    /// variant (xml/yaml) ignore this.
     pub const fn pretty(mut self, pretty: bool) -> Self {
         self.pretty = pretty;
         self

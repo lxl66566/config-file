@@ -1,24 +1,23 @@
 [package]
-name         = "config-file2"
-version      = "0.7.0"
-edition      = "2024"
-rust-version = "1.85"
-description  = "Extremely easy to read and write configuration file"
-repository   = "https://github.com/lxl66566/config-file"
-license      = "MIT OR Apache-2.0"
-keywords     = ["config", "configuration"]
-categories   = ["config"]
-exclude      = [".github", ".vscode"]
+name        = "config-file2"
+version     = "0.7.0"
+edition     = "2024"
+description = "Extremely easy to read and write configuration file"
+repository  = "https://github.com/lxl66566/config-file"
+license     = "MIT OR Apache-2.0"
+keywords    = ["config", "configuration"]
+categories  = ["config"]
+exclude     = [".github", ".vscode"]
 
 [lib]
 name = "config_file2"
 
 [dependencies]
-json_five  = { package = "json-five", version = "0.3", optional = true }
 quick-xml  = { version = "0.41", features = ["serialize"], optional = true }
 ron_crate  = { package = "ron", version = "0.12", optional = true }
 serde      = { version = "1.0", features = ["derive"] }
 serde_json = { version = "1.0", optional = true }
+simd_json5 = { package = "simd-json5", version = "0.3", optional = true }
 tempfile   = { version = "3.19", optional = true }
 thiserror  = "2.0"
 toml_crate = { package = "toml", version = "1.1.2", optional = true }
@@ -32,7 +31,7 @@ default = ["atomic", "toml"]
 all     = ["atomic", "default", "json", "json5", "ron", "toml", "xml", "yaml"]
 atomic  = ["dep:tempfile"]
 json    = ["serde_json"]
-json5   = ["json_five"]
+json5   = ["simd_json5"]
 ron     = ["ron_crate"]
 toml    = ["toml_crate"]
 xml     = ["quick-xml"]
