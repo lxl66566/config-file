@@ -218,7 +218,14 @@ fn store_impl<S: Serialize>(
             } else {
                 serde_json::to_writer(&mut sink, value)
             }
-            .map_err(Error::Json)?;
+            // An error raised while writing to the sink is an IO failure, not a
+            // JSON problem.
+            .map_err(|e| match e.classify() {
+                serde_json::error::Category::Io => {
+                    Error::FileAccess(std::io::Error::from(e))
+                },
+                _ => Error::Json(e),
+            })?;
             finalize_sink(sink, path, overwrite)
         },
         #[cfg(feature = "json5")]
