@@ -1,8 +1,8 @@
 {
-    host: "example.com",
-    port: 443,
-    tags: ["example", "test"],
-    inner: {
-        answer: 42,
-    },
+  host: "example.com",
+  port: 443,
+  tags: ["example", "test"],
+  inner: {
+    answer: 42, // test
+  },
 }

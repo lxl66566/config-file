@@ -1,6 +1,4 @@
 #![doc = include_str!("../README.md")]
-#![warn(clippy::nursery, clippy::cargo, clippy::pedantic)]
-#![allow(clippy::module_name_repetitions)]
 
 pub mod error;
 
@@ -96,8 +94,7 @@ pub trait LoadConfigFile {
     /// # Errors
     ///
     /// - Returns [`Error::FileAccess`] if the file cannot be read.
-    /// - Returns [`Error::UnsupportedFormat`] if the file extension is not
-    ///   supported.
+    /// - Returns [`Error::UnsupportedFormat`] if the file extension is not supported.
     /// - Returns `Error::<Format>` if deserialization from file fails.
     fn load(path: impl AsRef<Path>) -> Result<Option<Self>>
     where
@@ -112,21 +109,20 @@ pub trait LoadConfigFile {
     ///
     /// # Returns
     ///
-    /// - Returns the config loaded from file if the file exists, or default
-    ///   value if the file does not exist.
+    /// - Returns the config loaded from file if the file exists, or default value if the file does
+    ///   not exist.
     ///
     /// # Errors
     ///
-    /// - Returns [`Error::FileAccess`] if the file cannot be read by Permission
-    ///   denied or other failures.
-    /// - Returns [`Error::UnsupportedFormat`] if the file extension is not
-    ///   supported.
+    /// - Returns [`Error::FileAccess`] if the file cannot be read by Permission denied or other
+    ///   failures.
+    /// - Returns [`Error::UnsupportedFormat`] if the file extension is not supported.
     /// - Returns `Error::<Format>` if deserialization from file fails.
     fn load_or_default(path: impl AsRef<Path>) -> Result<Self>
     where
         Self: Sized + Default,
     {
-        Self::load(path).map(std::option::Option::unwrap_or_default)
+        Self::load(path).map(Option::unwrap_or_default)
     }
 }
 
@@ -200,8 +196,7 @@ pub trait StoreConfigFile: Serialize {
     /// # Errors
     ///
     /// - Returns [`Error::FileAccess`] if the file cannot be written.
-    /// - Returns [`Error::UnsupportedFormat`] if the file extension is not
-    ///   supported.
+    /// - Returns [`Error::UnsupportedFormat`] if the file extension is not supported.
     /// - Returns `Error::<Format>` if serialization to file fails.
     fn store_with_specific_format(
         &self,
@@ -216,8 +211,7 @@ pub trait StoreConfigFile: Serialize {
     ///
     /// # Errors
     ///
-    /// - Returns [`Error::UnsupportedFormat`] if the file extension is not
-    ///   supported.
+    /// - Returns [`Error::UnsupportedFormat`] if the file extension is not supported.
     /// - Returns `Error::<Format>` if serialization to file fails.
     fn store(&self, path: impl AsRef<Path>) -> Result<()>
     where
@@ -290,8 +284,7 @@ pub trait Storable: Serialize + Sized {
     ///
     /// # Errors
     ///
-    /// - Returns [`Error::UnsupportedFormat`] if the file extension is not
-    ///   supported.
+    /// - Returns [`Error::UnsupportedFormat`] if the file extension is not supported.
     /// - Returns `Error::<Format>` if serialization to file fails.
     fn save(&self) -> Result<()> {
         StoreConfigFile::store(self, self.path())
@@ -306,9 +299,10 @@ pub trait Storable: Serialize + Sized {
     /// # Examples
     ///
     /// ```no_run
+    /// use std::path::{Path, PathBuf};
+    ///
     /// use config_file2::Storable;
     /// use serde::Serialize;
-    /// use std::path::{Path, PathBuf};
     ///
     /// #[derive(Serialize)]
     /// struct Config;
@@ -398,7 +392,7 @@ fn store_impl<S: Serialize>(
             }
             .map_err(Error::Json)?;
             sink.finalize(path, overwrite)
-        }
+        },
         #[cfg(feature = "json5")]
         ConfigFormat::Json5 => {
             let mut sink = open_sink(path, overwrite)?;
@@ -408,22 +402,19 @@ fn store_impl<S: Serialize>(
                     .as_bytes(),
             )?;
             sink.finalize(path, overwrite)
-        }
+        },
         #[cfg(feature = "toml")]
         ConfigFormat::Toml => {
             let mut sink = open_sink(path, overwrite)?;
-            let serialized = if pretty {
-                toml::to_string_pretty(value)
-            } else {
-                toml::to_string(value)
-            };
+            let serialized =
+                if pretty { toml::to_string_pretty(value) } else { toml::to_string(value) };
             sink.write_all(
                 serialized
                     .map_err(TomlError::SerializationError)?
                     .as_bytes(),
             )?;
             sink.finalize(path, overwrite)
-        }
+        },
         #[cfg(feature = "xml")]
         ConfigFormat::Xml => {
             let mut sink = open_sink(path, overwrite)?;
@@ -433,13 +424,13 @@ fn store_impl<S: Serialize>(
                     .as_bytes(),
             )?;
             sink.finalize(path, overwrite)
-        }
+        },
         #[cfg(feature = "yaml")]
         ConfigFormat::Yaml => {
             let mut sink = open_sink(path, overwrite)?;
             yaml_serde::to_writer(&mut sink, value).map_err(Error::Yaml)?;
             sink.finalize(path, overwrite)
-        }
+        },
         #[cfg(feature = "ron")]
         ConfigFormat::Ron => {
             let mut sink = open_sink(path, overwrite)?;
@@ -450,7 +441,7 @@ fn store_impl<S: Serialize>(
             }?;
             sink.write_all(serialized.as_bytes())?;
             sink.finalize(path, overwrite)
-        }
+        },
         #[allow(unreachable_patterns)]
         _ => Err(Error::UnsupportedFormat),
     }
@@ -502,11 +493,8 @@ impl Sink {
             Self::Plain(_) => Ok(()),
             #[cfg(feature = "atomic")]
             Self::Temp(tmp) => {
-                let result = if overwrite {
-                    tmp.persist(path)
-                } else {
-                    tmp.persist_noclobber(path)
-                };
+                let result =
+                    if overwrite { tmp.persist(path) } else { tmp.persist_noclobber(path) };
                 result
                     .map_err(|tempfile::PersistError { error, .. }| {
                         if !overwrite && error.kind() == std::io::ErrorKind::AlreadyExists {
@@ -516,7 +504,7 @@ impl Sink {
                         }
                     })
                     .map(|_| ())
-            }
+            },
         }
     }
 }
@@ -541,11 +529,7 @@ fn open_sink(path: &Path, overwrite: bool) -> Result<Sink> {
     }
     #[cfg(not(feature = "atomic"))]
     {
-        let file = if overwrite {
-            open_write_file(path)?
-        } else {
-            open_create_new_file(path)?
-        };
+        let file = if overwrite { open_write_file(path)? } else { open_create_new_file(path)? };
         Ok(Sink::Plain(file))
     }
 }
@@ -568,7 +552,7 @@ pub struct StoreBuilder<'a, T: Sized + Serialize> {
     config_format: Option<ConfigFormat>,
 }
 
-impl<T: Sized + Serialize> fmt::Debug for StoreBuilder<'_, T> {
+impl<T: Sized + Serialize> Debug for StoreBuilder<'_, T> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("StoreBuilder")
             .field("path", &self.path)
@@ -615,11 +599,9 @@ impl<'a, T: Sized + Serialize> StoreBuilder<'a, T> {
     ///
     /// # Errors
     ///
-    /// - Returns [`Error::UnsupportedFormat`] if the format can't be
-    ///   determined.
+    /// - Returns [`Error::UnsupportedFormat`] if the format can't be determined.
     /// - Returns [`Error::FileAccess`] if the file can't be written.
-    /// - Returns [`Error::FileExists`] if `overwrite` is `false` and the file
-    ///   exists.
+    /// - Returns [`Error::FileExists`] if `overwrite` is `false` and the file exists.
     /// - Returns `Error::<Format>` on serialization failure.
     pub fn execute(&self) -> Result<()> {
         let config_type = self
@@ -748,7 +730,7 @@ mod test {
         let temp = tempdir
             .path()
             .join("test_store_load_with_specific_format.toml");
-        std::fs::File::create(&temp).unwrap();
+        File::create(&temp).unwrap();
         TestConfig::example()
             .store_with_specific_format(&temp, ConfigFormat::Yaml)
             .unwrap();
@@ -814,7 +796,7 @@ mod test {
     fn test_store_builder_overwrite_false() {
         let tempdir = TempDir::new().unwrap();
         let temp = tempdir.path().join("test_store_builder_overwrite.toml");
-        std::fs::File::create(&temp).unwrap();
+        File::create(&temp).unwrap();
         assert!(
             TestConfig::example()
                 .store_opts(&temp)
@@ -846,7 +828,7 @@ mod test {
     /// A type that always fails to serialize, used to verify that a failed
     /// atomic write never touches the existing target file.
     struct AlwaysFail;
-    impl serde::Serialize for AlwaysFail {
+    impl Serialize for AlwaysFail {
         fn serialize<S: serde::Serializer>(
             &self,
             _serializer: S,

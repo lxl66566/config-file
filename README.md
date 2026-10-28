@@ -110,3 +110,5 @@ fn store_opts(&self, path: impl AsRef<Path>) -> StoreBuilder<'_, Self>;
 fn save(&self) -> Result<()>;
 fn save_opts(&self) -> StoreBuilder<'_, Self>;
 ```
+
+## License
