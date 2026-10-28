@@ -69,6 +69,40 @@ fn test_from_extension() {
     );
 }
 
+#[test]
+fn test_format_display_from_str_roundtrip() {
+    let formats: &[ConfigFormat] = &[
+        #[cfg(feature = "json")]
+        ConfigFormat::Json,
+        #[cfg(feature = "json5")]
+        ConfigFormat::Json5,
+        #[cfg(feature = "toml")]
+        ConfigFormat::Toml,
+        #[cfg(feature = "xml")]
+        ConfigFormat::Xml,
+        #[cfg(feature = "yaml")]
+        ConfigFormat::Yaml,
+        #[cfg(feature = "ron")]
+        ConfigFormat::Ron,
+    ];
+    for &format in formats {
+        assert_eq!(format.to_string().parse::<ConfigFormat>(), Ok(format));
+        // FromStr accepts any casing, like from_extension.
+        assert_eq!(
+            format.to_string().to_uppercase().parse::<ConfigFormat>(),
+            Ok(format)
+        );
+    }
+    let err = "nope".parse::<ConfigFormat>().unwrap_err();
+    assert!(err.to_string().contains("nope"));
+}
+
+#[test]
+#[cfg(feature = "yaml")]
+fn test_yaml_extension_is_canonical() {
+    assert_eq!(ConfigFormat::Yaml.extension(), "yaml");
+}
+
 // ---- load ----
 
 #[test]

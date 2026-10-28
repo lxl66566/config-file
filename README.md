@@ -111,4 +111,7 @@ fn save(&self) -> Result<()>;
 fn save_opts(&self) -> StoreBuilder<'_, Self>;
 ```
 
+`ConfigFormat` implements `Display` and `FromStr` (case-insensitive format
+names, e.g. for CLI arguments) and exposes the canonical `extension()`.
+
 ## License
