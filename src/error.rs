@@ -44,8 +44,8 @@ pub enum Error {
     #[error("couldn't parse JSON5 file: {0}")]
     Json5(#[from] simd_json5::Error),
 
-    /// We don't know how to parse this format according to the file extension
-    #[error("don't know how to parse file")]
+    /// The file extension names no enabled config format
+    #[error("unsupported config format: unknown extension, or its cargo feature is not enabled")]
     UnsupportedFormat,
 }
 

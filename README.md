@@ -101,10 +101,10 @@ config.save_opts().pretty(false).execute().unwrap();
 ## more
 
 ```rust, ignore
-fn load_with_specific_format(path: impl AsRef<Path>, config_type: ConfigFormat) -> Result<Option<Self>>;
+fn load_with_format(path: impl AsRef<Path>, format: ConfigFormat) -> Result<Option<Self>>;
 fn load_or_default(path: impl AsRef<Path>) -> Result<Self>;
 fn store(&self, path: impl AsRef<Path>) -> Result<()>;
-fn store_with_specific_format(&self, path: impl AsRef<Path>, config_type: ConfigFormat) -> Result<()>;
+fn store_with_format(&self, path: impl AsRef<Path>, format: ConfigFormat) -> Result<()>;
 fn store_opts(&self, path: impl AsRef<Path>) -> StoreBuilder<'_, Self>;
 // Storable:
 fn save(&self) -> Result<()>;

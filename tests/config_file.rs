@@ -141,17 +141,15 @@ fn test_load_or_default() {
 
 #[test]
 #[cfg(all(feature = "toml", feature = "yaml"))]
-fn test_store_load_with_specific_format() {
+fn test_store_load_with_format() {
     let tempdir = TempDir::new().unwrap();
-    let temp = tempdir
-        .path()
-        .join("test_store_load_with_specific_format.toml");
+    let temp = tempdir.path().join("test_store_load_with_format.toml");
     File::create(&temp).unwrap();
     TestConfig::example()
-        .store_with_specific_format(&temp, ConfigFormat::Yaml)
+        .store_with_format(&temp, ConfigFormat::Yaml)
         .unwrap();
     assert!(TestConfig::load(&temp).is_err());
-    assert!(TestConfig::load_with_specific_format(&temp, ConfigFormat::Yaml).is_ok());
+    assert!(TestConfig::load_with_format(&temp, ConfigFormat::Yaml).is_ok());
 }
 
 #[test]
@@ -222,7 +220,7 @@ fn test_store_builder_format_override() {
         .unwrap();
     assert!(TestConfig::load(&temp).is_err());
     assert!(
-        TestConfig::load_with_specific_format(&temp, ConfigFormat::Toml)
+        TestConfig::load_with_format(&temp, ConfigFormat::Toml)
             .unwrap()
             .is_some()
     );

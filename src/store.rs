@@ -21,9 +21,9 @@ use crate::{
 /// Trait for storing a struct into a configuration file.
 /// This trait is automatically implemented when [`serde::Serialize`] is.
 pub trait StoreConfigFile: Serialize {
-    /// Store config file to path with specific format, do not use extension to
-    /// determine. If the file already exists, the config file
-    /// will be overwritten.
+    /// Store config file to path with the given format, ignoring the file
+    /// extension. If the file already exists, the config file will be
+    /// overwritten.
     ///
     /// Parent directories are created automatically if they don't exist.
     ///
@@ -32,11 +32,7 @@ pub trait StoreConfigFile: Serialize {
     /// - Returns [`Error::FileAccess`] if the file cannot be written.
     /// - Returns [`Error::UnsupportedFormat`] if the file extension is not supported.
     /// - Returns `Error::<Format>` if serialization to file fails.
-    fn store_with_specific_format(
-        &self,
-        path: impl AsRef<Path>,
-        config_type: ConfigFormat,
-    ) -> Result<()>;
+    fn store_with_format(&self, path: impl AsRef<Path>, format: ConfigFormat) -> Result<()>;
 
     /// Store config file to path. If the file already exists, the config file
     /// will be overwritten.
@@ -52,8 +48,8 @@ pub trait StoreConfigFile: Serialize {
         Self: Sized,
     {
         let path = path.as_ref();
-        let config_type = ConfigFormat::from_path(path).ok_or(Error::UnsupportedFormat)?;
-        self.store_with_specific_format(path, config_type)
+        let format = ConfigFormat::from_path(path).ok_or(Error::UnsupportedFormat)?;
+        self.store_with_format(path, format)
     }
 
     /// Returns a [`StoreBuilder`] for storing `self` with full control over
@@ -89,12 +85,8 @@ pub trait StoreConfigFile: Serialize {
 }
 
 impl<C: Serialize> StoreConfigFile for C {
-    fn store_with_specific_format(
-        &self,
-        path: impl AsRef<Path>,
-        config_type: ConfigFormat,
-    ) -> Result<()> {
-        store_impl(self, path.as_ref(), config_type, true, true)
+    fn store_with_format(&self, path: impl AsRef<Path>, format: ConfigFormat) -> Result<()> {
+        store_impl(self, path.as_ref(), format, true, true)
     }
 }
 
@@ -196,7 +188,7 @@ fn open_create_new_file(path: &Path) -> Result<File> {
         })
 }
 
-/// Serialize `value` to `path` in the given `config_type`.
+/// Serialize `value` to `path` in the given `format`.
 ///
 /// `pretty` selects pretty-printing where the format supports it
 /// (json/json5/toml/ron); other formats ignore it. When `overwrite` is `true`, an
@@ -211,11 +203,11 @@ fn open_create_new_file(path: &Path) -> Result<File> {
 fn store_impl<S: Serialize>(
     value: &S,
     path: &Path,
-    config_type: ConfigFormat,
+    format: ConfigFormat,
     pretty: bool,
     overwrite: bool,
 ) -> Result<()> {
-    match config_type {
+    match format {
         #[cfg(feature = "json")]
         ConfigFormat::Json => {
             let mut sink = open_sink(path, overwrite)?;
@@ -412,7 +404,7 @@ pub struct StoreBuilder<'a, T: Sized + Serialize> {
     path: PathBuf,
     pretty: bool,
     overwrite: bool,
-    config_format: Option<ConfigFormat>,
+    format: Option<ConfigFormat>,
 }
 
 impl<T: Sized + Serialize> Debug for StoreBuilder<'_, T> {
@@ -421,7 +413,7 @@ impl<T: Sized + Serialize> Debug for StoreBuilder<'_, T> {
             .field("path", &self.path)
             .field("pretty", &self.pretty)
             .field("overwrite", &self.overwrite)
-            .field("config_format", &self.config_format)
+            .field("format", &self.format)
             .finish()
     }
 }
@@ -433,7 +425,7 @@ impl<'a, T: Sized + Serialize> StoreBuilder<'a, T> {
             path: path.as_ref().to_path_buf(),
             pretty: true,
             overwrite: true,
-            config_format: None,
+            format: None,
         }
     }
 
@@ -453,8 +445,8 @@ impl<'a, T: Sized + Serialize> StoreBuilder<'a, T> {
     }
 
     /// Use a specific [`ConfigFormat`], overriding extension-based detection.
-    pub const fn format(mut self, config_format: ConfigFormat) -> Self {
-        self.config_format = Some(config_format);
+    pub const fn format(mut self, format: ConfigFormat) -> Self {
+        self.format = Some(format);
         self
     }
 
@@ -467,16 +459,10 @@ impl<'a, T: Sized + Serialize> StoreBuilder<'a, T> {
     /// - Returns [`Error::FileExists`] if `overwrite` is `false` and the file exists.
     /// - Returns `Error::<Format>` on serialization failure.
     pub fn execute(&self) -> Result<()> {
-        let config_type = self
-            .config_format
+        let format = self
+            .format
             .or_else(|| ConfigFormat::from_path(&self.path))
             .ok_or(Error::UnsupportedFormat)?;
-        store_impl(
-            self.value,
-            &self.path,
-            config_type,
-            self.pretty,
-            self.overwrite,
-        )
+        store_impl(self.value, &self.path, format, self.pretty, self.overwrite)
     }
 }

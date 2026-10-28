@@ -19,7 +19,7 @@ use crate::{
 /// Trait for loading a struct from a configuration file.
 /// This trait is automatically implemented when [`serde::Deserialize`] is.
 pub trait LoadConfigFile {
-    /// Load config from path with specific format, *do not use extension to
+    /// Load config from path with the given format, *do not use extension to
     /// determine*.
     ///
     /// # Returns
@@ -31,10 +31,7 @@ pub trait LoadConfigFile {
     ///
     /// - Returns [`Error::FileAccess`] if the file cannot be read.
     /// - Returns `Error::<Format>` if deserialization from file fails.
-    fn load_with_specific_format(
-        path: impl AsRef<Path>,
-        config_type: ConfigFormat,
-    ) -> Result<Option<Self>>
+    fn load_with_format(path: impl AsRef<Path>, format: ConfigFormat) -> Result<Option<Self>>
     where
         Self: Sized;
 
@@ -55,8 +52,8 @@ pub trait LoadConfigFile {
         Self: Sized,
     {
         let path = path.as_ref();
-        let config_type = ConfigFormat::from_path(path).ok_or(Error::UnsupportedFormat)?;
-        Self::load_with_specific_format(path, config_type)
+        let format = ConfigFormat::from_path(path).ok_or(Error::UnsupportedFormat)?;
+        Self::load_with_format(path, format)
     }
 
     /// Load config from path, if not found, use default instead
@@ -93,24 +90,21 @@ macro_rules! not_found_to_none {
 
 /// Open a file in read-only mode
 #[allow(unused)]
-fn open_file(path: &Path) -> std::io::Result<File> {
+fn open_read(path: &Path) -> std::io::Result<File> {
     File::open(path)
 }
 
 impl<C: DeserializeOwned> LoadConfigFile for C {
     #[allow(unused_variables)]
-    fn load_with_specific_format(
-        path: impl AsRef<Path>,
-        config_type: ConfigFormat,
-    ) -> Result<Option<Self>>
+    fn load_with_format(path: impl AsRef<Path>, format: ConfigFormat) -> Result<Option<Self>>
     where
         Self: Sized,
     {
         let path = path.as_ref();
 
-        match config_type {
+        match format {
             #[cfg(feature = "json")]
-            ConfigFormat::Json => Ok(not_found_to_none!(open_file(path))?
+            ConfigFormat::Json => Ok(not_found_to_none!(open_read(path))?
                 .map(|x| serde_json::from_reader(BufReader::new(x)))
                 .transpose()?),
             #[cfg(feature = "json5")]
@@ -123,17 +117,17 @@ impl<C: DeserializeOwned> LoadConfigFile for C {
                 .transpose()
                 .map_err(TomlError::DeserializationError)?),
             #[cfg(feature = "xml")]
-            ConfigFormat::Xml => Ok(not_found_to_none!(open_file(path))?
+            ConfigFormat::Xml => Ok(not_found_to_none!(open_read(path))?
                 // `quick_xml::de::from_reader` requires `R: BufRead`.
                 .map(|x| quick_xml::de::from_reader(BufReader::new(x)))
                 .transpose()
                 .map_err(XmlError::DeserializationError)?),
             #[cfg(feature = "yaml")]
-            ConfigFormat::Yaml => Ok(not_found_to_none!(open_file(path))?
+            ConfigFormat::Yaml => Ok(not_found_to_none!(open_read(path))?
                 .map(|x| yaml_serde::from_reader(BufReader::new(x)))
                 .transpose()?),
             #[cfg(feature = "ron")]
-            ConfigFormat::Ron => Ok(not_found_to_none!(open_file(path))?
+            ConfigFormat::Ron => Ok(not_found_to_none!(open_read(path))?
                 .map(|x| ron_crate::de::from_reader(BufReader::new(x)))
                 .transpose()
                 .map_err(ron_crate::Error::from)?),
