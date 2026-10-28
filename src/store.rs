@@ -48,7 +48,8 @@ pub trait StoreConfigFile: Serialize {
         Self: Sized,
     {
         let path = path.as_ref();
-        let format = ConfigFormat::from_path(path).ok_or(Error::UnsupportedFormat)?;
+        let format = ConfigFormat::from_path(path)
+            .ok_or_else(|| Error::UnsupportedFormat { path: path.into() })?;
         self.store_with_format(path, format)
     }
 
@@ -160,13 +161,13 @@ fn create_parent_dir(path: &Path) -> std::io::Result<()> {
 /// directories are created automatically.
 #[allow(unused)]
 fn open_write_file(path: &Path) -> Result<File> {
-    create_parent_dir(path)?;
+    create_parent_dir(path).map_err(|e| Error::file_access(path, e))?;
     OpenOptions::new()
         .write(true)
         .create(true)
         .truncate(true)
         .open(path)
-        .map_err(Error::FileAccess)
+        .map_err(|e| Error::file_access(path, e))
 }
 
 /// Open a file for writing, atomically failing with [`Error::FileExists`] if it
@@ -174,16 +175,16 @@ fn open_write_file(path: &Path) -> Result<File> {
 /// automatically.
 #[allow(unused)]
 fn open_create_new_file(path: &Path) -> Result<File> {
-    create_parent_dir(path)?;
+    create_parent_dir(path).map_err(|e| Error::file_access(path, e))?;
     OpenOptions::new()
         .write(true)
         .create_new(true)
         .open(path)
         .map_err(|e| {
             if e.kind() == std::io::ErrorKind::AlreadyExists {
-                Error::FileExists
+                Error::FileExists { path: path.into() }
             } else {
-                Error::FileAccess(e)
+                Error::file_access(path, e)
             }
         })
 }
@@ -220,7 +221,7 @@ fn store_impl<S: Serialize>(
             // JSON problem.
             .map_err(|e| match e.classify() {
                 serde_json::error::Category::Io => {
-                    Error::FileAccess(std::io::Error::from(e))
+                    Error::file_access(path, std::io::Error::from(e))
                 },
                 _ => Error::Json(e),
             })?;
@@ -234,7 +235,8 @@ fn store_impl<S: Serialize>(
             } else {
                 simd_json5::typed::to_string(value)
             }?;
-            sink.write_all(serialized.as_bytes())?;
+            sink.write_all(serialized.as_bytes())
+                .map_err(|e| Error::file_access(path, e))?;
             finalize_sink(sink, path, overwrite)
         },
         #[cfg(feature = "toml")]
@@ -242,21 +244,18 @@ fn store_impl<S: Serialize>(
             let mut sink = open_sink(path, overwrite)?;
             let serialized =
                 if pretty { toml::to_string_pretty(value) } else { toml::to_string(value) };
-            sink.write_all(
-                serialized
-                    .map_err(TomlError::SerializationError)?
-                    .as_bytes(),
-            )?;
+            let serialized = serialized.map_err(TomlError::SerializationError)?;
+            sink.write_all(serialized.as_bytes())
+                .map_err(|e| Error::file_access(path, e))?;
             finalize_sink(sink, path, overwrite)
         },
         #[cfg(feature = "xml")]
         ConfigFormat::Xml => {
             let mut sink = open_sink(path, overwrite)?;
-            sink.write_all(
-                quick_xml::se::to_string(value)
-                    .map_err(XmlError::SerializationError)?
-                    .as_bytes(),
-            )?;
+            let serialized =
+                quick_xml::se::to_string(value).map_err(XmlError::SerializationError)?;
+            sink.write_all(serialized.as_bytes())
+                .map_err(|e| Error::file_access(path, e))?;
             finalize_sink(sink, path, overwrite)
         },
         #[cfg(feature = "yaml")]
@@ -273,11 +272,12 @@ fn store_impl<S: Serialize>(
             } else {
                 ron_crate::ser::to_string(value)
             }?;
-            sink.write_all(serialized.as_bytes())?;
+            sink.write_all(serialized.as_bytes())
+                .map_err(|e| Error::file_access(path, e))?;
             finalize_sink(sink, path, overwrite)
         },
         #[allow(unreachable_patterns)]
-        _ => Err(Error::UnsupportedFormat),
+        _ => Err(Error::UnsupportedFormat { path: path.into() }),
     }
 }
 
@@ -335,9 +335,9 @@ impl Sink {
                 result
                     .map_err(|tempfile::PersistError { error, .. }| {
                         if !overwrite && error.kind() == std::io::ErrorKind::AlreadyExists {
-                            Error::FileExists
+                            Error::FileExists { path: path.into() }
                         } else {
-                            Error::FileAccess(error)
+                            Error::file_access(path, error)
                         }
                     })
                     .map(|_| ())
@@ -361,14 +361,13 @@ impl Sink {
 fn open_sink(path: &Path, overwrite: bool) -> Result<BufWriter<Sink>> {
     #[cfg(feature = "atomic")]
     {
-        create_parent_dir(path)?;
+        create_parent_dir(path).map_err(|e| Error::file_access(path, e))?;
         let dir = path
             .parent()
             .filter(|p| !p.as_os_str().is_empty())
             .unwrap_or_else(|| Path::new("."));
-        Ok(BufWriter::new(Sink::Temp(tempfile::NamedTempFile::new_in(
-            dir,
-        )?)))
+        let temp = tempfile::NamedTempFile::new_in(dir).map_err(|e| Error::file_access(path, e))?;
+        Ok(BufWriter::new(Sink::Temp(temp)))
     }
     #[cfg(not(feature = "atomic"))]
     {
@@ -385,10 +384,10 @@ fn open_sink(path: &Path, overwrite: bool) -> Result<BufWriter<Sink>> {
 #[allow(unused)]
 fn finalize_sink(sink: BufWriter<Sink>, path: &Path, overwrite: bool) -> Result<()> {
     let mut sink = sink;
-    sink.flush()?;
+    sink.flush().map_err(|e| Error::file_access(path, e))?;
     match sink.into_inner() {
         Ok(sink) => sink.finalize(path, overwrite),
-        Err(e) => Err(Error::FileAccess(e.into_error())),
+        Err(e) => Err(Error::file_access(path, e.into_error())),
     }
 }
 
@@ -465,7 +464,9 @@ impl<'a, T: Sized + Serialize> StoreBuilder<'a, T> {
         let format = self
             .format
             .or_else(|| ConfigFormat::from_path(&self.path))
-            .ok_or(Error::UnsupportedFormat)?;
+            .ok_or_else(|| Error::UnsupportedFormat {
+                path: self.path.clone(),
+            })?;
         store_impl(self.value, &self.path, format, self.pretty, self.overwrite)
     }
 }

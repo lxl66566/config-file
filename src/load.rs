@@ -52,7 +52,8 @@ pub trait LoadConfigFile {
         Self: Sized,
     {
         let path = path.as_ref();
-        let format = ConfigFormat::from_path(path).ok_or(Error::UnsupportedFormat)?;
+        let format = ConfigFormat::from_path(path)
+            .ok_or_else(|| Error::UnsupportedFormat { path: path.into() })?;
         Self::load_with_format(path, format)
     }
 
@@ -77,21 +78,24 @@ pub trait LoadConfigFile {
     }
 }
 
-#[allow(unused_macros)]
-macro_rules! not_found_to_none {
-    ($input:expr) => {
-        match $input {
-            Ok(config) => Ok(Some(config)),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-            Err(e) => Err(e),
-        }
-    };
+/// Open `path` read-only. `Ok(None)` means the file does not exist.
+#[allow(unused)]
+fn open_read(path: &Path) -> Result<Option<File>> {
+    match File::open(path) {
+        Ok(file) => Ok(Some(file)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(Error::file_access(path, e)),
+    }
 }
 
-/// Open a file in read-only mode
+/// Read `path` into a string. `Ok(None)` means the file does not exist.
 #[allow(unused)]
-fn open_read(path: &Path) -> std::io::Result<File> {
-    File::open(path)
+fn read_to_string(path: &Path) -> Result<Option<String>> {
+    match std::fs::read_to_string(path) {
+        Ok(s) => Ok(Some(s)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(Error::file_access(path, e)),
+    }
 }
 
 impl<C: DeserializeOwned> LoadConfigFile for C {
@@ -104,35 +108,35 @@ impl<C: DeserializeOwned> LoadConfigFile for C {
 
         match format {
             #[cfg(feature = "json")]
-            ConfigFormat::Json => Ok(not_found_to_none!(open_read(path))?
+            ConfigFormat::Json => Ok(open_read(path)?
                 .map(|x| serde_json::from_reader(BufReader::new(x)))
                 .transpose()?),
             #[cfg(feature = "json5")]
-            ConfigFormat::Json5 => Ok(not_found_to_none!(std::fs::read_to_string(path))?
+            ConfigFormat::Json5 => Ok(read_to_string(path)?
                 .map(|x| simd_json5::typed::from_str(x.as_str()))
                 .transpose()?),
             #[cfg(feature = "toml")]
-            ConfigFormat::Toml => Ok(not_found_to_none!(std::fs::read_to_string(path))?
+            ConfigFormat::Toml => Ok(read_to_string(path)?
                 .map(|x| toml::from_str(x.as_str()))
                 .transpose()
                 .map_err(TomlError::DeserializationError)?),
             #[cfg(feature = "xml")]
-            ConfigFormat::Xml => Ok(not_found_to_none!(open_read(path))?
+            ConfigFormat::Xml => Ok(open_read(path)?
                 // `quick_xml::de::from_reader` requires `R: BufRead`.
                 .map(|x| quick_xml::de::from_reader(BufReader::new(x)))
                 .transpose()
                 .map_err(XmlError::DeserializationError)?),
             #[cfg(feature = "yaml")]
-            ConfigFormat::Yaml => Ok(not_found_to_none!(open_read(path))?
+            ConfigFormat::Yaml => Ok(open_read(path)?
                 .map(|x| yaml_serde::from_reader(BufReader::new(x)))
                 .transpose()?),
             #[cfg(feature = "ron")]
-            ConfigFormat::Ron => Ok(not_found_to_none!(open_read(path))?
+            ConfigFormat::Ron => Ok(open_read(path)?
                 .map(|x| ron_crate::de::from_reader(BufReader::new(x)))
                 .transpose()
                 .map_err(ron_crate::Error::from)?),
             #[allow(unreachable_patterns)]
-            _ => Err(Error::UnsupportedFormat),
+            _ => Err(Error::UnsupportedFormat { path: path.into() }),
         }
     }
 }

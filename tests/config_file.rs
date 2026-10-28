@@ -74,7 +74,48 @@ fn test_from_extension() {
 #[test]
 fn test_unknown() {
     let config = TestConfig::load("/tmp/foobar");
-    assert!(matches!(config, Err(Error::UnsupportedFormat)));
+    assert!(matches!(config, Err(Error::UnsupportedFormat { .. })));
+}
+
+#[test]
+fn test_unsupported_format_error_carries_path() {
+    let err = TestConfig::load("/tmp/foobar").unwrap_err();
+    match &err {
+        Error::UnsupportedFormat { path } => assert_eq!(path, Path::new("/tmp/foobar")),
+        _ => panic!("expected UnsupportedFormat, got {err:?}"),
+    }
+}
+
+#[test]
+#[cfg(feature = "toml")]
+fn test_file_exists_error_carries_path() {
+    let tempdir = TempDir::new().unwrap();
+    let temp = tempdir.path().join("exists.toml");
+    File::create(&temp).unwrap();
+    let err = TestConfig::example()
+        .store_opts(&temp)
+        .overwrite(false)
+        .execute()
+        .unwrap_err();
+    match &err {
+        Error::FileExists { path } => assert_eq!(path, &temp),
+        _ => panic!("expected FileExists, got {err:?}"),
+    }
+}
+
+#[test]
+#[cfg(feature = "toml")]
+fn test_file_access_error_carries_path() {
+    // A regular file as the parent directory: creating it must fail.
+    let tempdir = TempDir::new().unwrap();
+    let blocker = tempdir.path().join("blocker.toml");
+    File::create(&blocker).unwrap();
+    let target = blocker.join("config.toml");
+    let err = TestConfig::example().store(&target).unwrap_err();
+    match &err {
+        Error::FileAccess { path, .. } => assert_eq!(path, &target),
+        _ => panic!("expected FileAccess, got {err:?}"),
+    }
 }
 
 #[test]

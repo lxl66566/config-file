@@ -1,3 +1,5 @@
+use std::path::{Path, PathBuf};
+
 #[cfg(feature = "toml")]
 use toml_crate as toml;
 
@@ -7,12 +9,16 @@ pub type Result<T> = std::result::Result<T, Error>;
 /// storing data from a configuration file.
 #[derive(thiserror::Error, Debug)]
 pub enum Error {
-    /// There was an error while reading the configuration file
-    #[error("couldn't read or write config file: {0}")]
-    FileAccess(#[from] std::io::Error),
+    /// An I/O error occurred while reading or writing the configuration file
+    #[error("couldn't read or write config file `{path}`: {source}")]
+    FileAccess {
+        path: PathBuf,
+        source: std::io::Error,
+    },
 
-    #[error("file already exists")]
-    FileExists,
+    /// The file already exists and overwriting was not requested
+    #[error("config file `{path}` already exists")]
+    FileExists { path: PathBuf },
 
     /// There was an error while parsing the JSON data
     #[cfg(feature = "json")]
@@ -45,8 +51,19 @@ pub enum Error {
     Json5(#[from] simd_json5::Error),
 
     /// The file extension names no enabled config format
-    #[error("unsupported config format: unknown extension, or its cargo feature is not enabled")]
-    UnsupportedFormat,
+    #[error("unsupported config format for `{path}` (unknown extension or disabled cargo feature)")]
+    UnsupportedFormat { path: PathBuf },
+}
+
+impl Error {
+    /// Build an [`Error::FileAccess`] for an I/O failure on `path`.
+    #[must_use]
+    pub fn file_access(path: &Path, source: std::io::Error) -> Self {
+        Self::FileAccess {
+            path: path.into(),
+            source,
+        }
+    }
 }
 
 /// Merge two TOML errors into one
